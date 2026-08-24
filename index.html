@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>DJ Song Requests</title>
     <script src="/socket.io/socket.io.js"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
@@ -19,7 +19,6 @@
             --text-main: #ffffff;
             --text-sub: #b3b3b3;
             --danger: #e22134;
-            --danger-hover: #ff3347;
         }
 
         body { 
@@ -33,7 +32,6 @@
             flex-direction: column;
         }
 
-        /* Hlavička s Cloudflare URL */
         .top-header {
             background: rgba(0, 0, 0, 0.5);
             backdrop-filter: blur(10px);
@@ -43,27 +41,11 @@
         }
 
         .top-header h1 {
-            margin: 0 0 10px 0;
+            margin: 0;
             font-size: 28px;
             font-weight: 700;
         }
 
-        .cf-badge {
-            display: inline-flex;
-            align-items: center;
-            background: rgba(29, 185, 84, 0.15);
-            color: var(--spotify-hover);
-            padding: 8px 16px;
-            border-radius: 20px;
-            font-size: 14px;
-            font-weight: 600;
-            border: 1px solid rgba(29, 185, 84, 0.3);
-            letter-spacing: 0.5px;
-        }
-        
-        .cf-badge i { margin-right: 8px; }
-
-        /* Hlavní rozložení */
         .container { 
             display: flex; 
             gap: 24px; 
@@ -73,10 +55,6 @@
             margin: 0 auto;
             width: 100%;
             box-sizing: border-box;
-        }
-        
-        @media (max-width: 768px) {
-            .container { flex-direction: column; padding: 15px; }
         }
 
         .panel { 
@@ -95,7 +73,6 @@
             margin-bottom: 20px;
         }
 
-        /* Vyhledávací pole */
         .search-box {
             display: flex;
             gap: 10px;
@@ -131,12 +108,8 @@
             transition: transform 0.2s, background 0.2s;
         }
         
-        button:hover { 
-            background: var(--spotify-hover); 
-            transform: scale(1.04);
-        }
+        button:hover { background: var(--spotify-hover); }
 
-        /* Karty písniček */
         .track { 
             display: flex; 
             align-items: center; 
@@ -146,6 +119,13 @@
             margin-bottom: 12px;
             transition: background 0.3s ease;
         }
+
+        .track-content {
+            display: flex;
+            align-items: center;
+            flex: 1;
+            overflow: hidden;
+        }
         
         .track:hover { background: var(--bg-card-hover); }
 
@@ -154,7 +134,6 @@
             height: 56px; 
             margin-right: 16px; 
             border-radius: 6px; 
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
         }
 
         .track-info { flex: 1; overflow: hidden; }
@@ -177,41 +156,55 @@
             display: inline-flex;
             align-items: center;
             margin-top: 6px;
-            transition: color 0.2s;
         }
         .track-info a:hover { color: var(--text-main); }
         .track-info a i { margin-right: 4px; }
 
-        .btn-add { background: transparent; color: var(--text-main); border: 1px solid rgba(255,255,255,0.3); }
+        .btn-add { background: transparent; color: var(--text-main); border: 1px solid rgba(255,255,255,0.3); margin-left: 10px; }
         .btn-add:hover { background: var(--text-main); color: var(--bg-base); }
 
-        .btn-delete { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+        .btn-delete { background: transparent; border: 1px solid var(--danger); color: var(--danger); margin-left: 10px;}
         .btn-delete:hover { background: var(--danger); color: white; }
 
         .footer { text-align: center; padding: 20px; color: var(--text-sub); font-size: 13px; }
         .footer a { color: var(--text-main); text-decoration: none; font-weight: bold; }
+
+        .section-title { font-size: 14px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 15px; display: block; }
+
+        /* OPTIMALIZACE PRO MOBILY */
+        @media (max-width: 768px) {
+            .container { flex-direction: column; padding: 12px; gap: 16px; }
+            .panel { padding: 16px; }
+            .search-box { flex-direction: column; }
+            .search-box button { width: 100%; padding: 16px; font-size: 16px; }
+            input { padding: 16px; font-size: 16px; }
+            
+            .track { flex-direction: column; align-items: stretch; padding: 16px; }
+            .track-content { margin-bottom: 12px; }
+            .btn-add, .btn-delete { width: 100%; margin-left: 0; padding: 14px; font-size: 15px; }
+        }
     </style>
 </head>
 <body>
 
     <div class="top-header">
         <h1>🎵 Song Requests</h1>
-        <div class="cf-badge">
-            <i class="fa-solid fa-earth-americas"></i>
-            <!-- ZDE SE POMOCÍ BASH SKRIPTU PŘEPÍŠE URL -->
-            <span id="publicUrl">https://tvuj-tunel.trycloudflare.com</span>
-        </div>
     </div>
 
     <div class="container">
-        <!-- Panel pro návštěvníky -->
+        <!-- Panel pro lidi -->
         <div class="panel">
             <h2>Vyhledat a přidat song</h2>
             <div class="search-box">
                 <input type="text" id="searchInput" placeholder="Zadej interpreta nebo název..." onkeypress="handleEnter(event)">
                 <button onclick="searchSong()">Hledat</button>
             </div>
-            <div id="searchResults"></div>
+            
+            <!-- Dynamický kontejner pro výsledky -->
+            <div id="resultsContainer">
+                <span class="section-title" id="resultsTitle">Populární v ČR</span>
+                <div id="trackList"></div>
+            </div>
         </div>
 
         <!-- Panel pro DJe -->
@@ -228,37 +221,71 @@
     <script>
         const socket = io();
 
+        // Po načtení stránky načteme jak frontu, tak populární songy
+        window.onload = async () => {
+            loadQueue();
+            loadPopularSongs();
+        };
+
         function handleEnter(e) {
             if (e.key === 'Enter') searchSong();
         }
 
+        async function loadPopularSongs() {
+            const response = await fetch('/popular');
+            const tracks = await response.json();
+            document.getElementById('resultsTitle').innerText = 'Populární v ČR';
+            renderTracks(tracks, 'trackList', false);
+        }
+
         async function searchSong() {
             const query = document.getElementById('searchInput').value;
-            if (!query) return;
+            if (!query) {
+                loadPopularSongs(); // Pokud hledání vymaže, vrátíme populární
+                return;
+            }
 
             const response = await fetch(`/search?q=${query}`);
             const tracks = await response.json();
-            
-            const resultsDiv = document.getElementById('searchResults');
-            resultsDiv.innerHTML = '';
+            document.getElementById('resultsTitle').innerText = 'Výsledky hledání';
+            renderTracks(tracks, 'trackList', false);
+        }
+
+        function renderTracks(tracks, containerId, isQueue) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
             
             tracks.forEach(track => {
-                const artist = track.artists[0].name;
-                const imageUrl = track.album.images[0]?.url || '';
-                const spotifyUrl = track.external_urls.spotify || '#';
+                if (!track) return;
                 
-                const cleanName = track.name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                // Přizpůsobení dat podle toho, jestli přišly ze Spotify API (hledání) nebo z databáze (fronta)
+                const name = track.name;
+                const artist = isQueue ? track.artist : track.artists[0].name;
+                const imageUrl = isQueue ? track.image_url : (track.album?.images[0]?.url || '');
+                const spotifyUrl = isQueue ? track.spotify_url : (track.external_urls?.spotify || '#');
+                const id = track.id;
+
+                const cleanName = name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 const cleanArtist = artist.replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 
-                resultsDiv.innerHTML += `
-                    <div class="track">
-                        <img src="${imageUrl}" alt="cover">
-                        <div class="track-info">
-                            <strong>${track.name}</strong>
-                            <small>${artist}</small><br>
-                            <a href="${spotifyUrl}" target="_blank"><i class="fa-solid fa-arrow-up-right-from-square"></i> Spotify</a>
+                let buttonHtml = '';
+                if (isQueue) {
+                    buttonHtml = `<button class="btn-delete" onclick="deleteSong(${id})">Odehráno</button>`;
+                } else {
+                    buttonHtml = `<button class="btn-add" onclick="requestSong('${cleanName}', '${cleanArtist}', '${imageUrl}', '${spotifyUrl}')">Přidat k DJovi</button>`;
+                }
+
+                container.innerHTML += `
+                    <div class="track" id="${isQueue ? 'track-' + id : ''}">
+                        <div class="track-content">
+                            <img src="${imageUrl}" alt="cover">
+                            <div class="track-info">
+                                <strong>${name}</strong>
+                                <small>${artist}</small><br>
+                                <a href="${spotifyUrl}" target="_blank"><i class="fa-solid ${isQueue ? 'fa-play' : 'fa-arrow-up-right-from-square'}"></i> ${isQueue ? 'Přehrát' : 'Spotify'}</a>
+                            </div>
                         </div>
-                        <button class="btn-add" onclick="requestSong('${cleanName}', '${cleanArtist}', '${imageUrl}', '${spotifyUrl}')">Přidat</button>
+                        ${buttonHtml}
                     </div>
                 `;
             });
@@ -267,7 +294,12 @@
         function requestSong(name, artist, image_url, spotify_url) {
             socket.emit('add_song', { name, artist, image_url, spotify_url });
             document.getElementById('searchInput').value = '';
-            document.getElementById('searchResults').innerHTML = '';
+            loadPopularSongs(); // Vrátíme zpět na populární songy po přidání
+            
+            // Okamžitá vizuální odezva na mobilu
+            if (window.innerWidth <= 768) {
+                window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            }
         }
 
         function deleteSong(id) {
@@ -275,7 +307,11 @@
         }
 
         socket.on('song_added', (song) => {
-            addToDJQueue(song);
+            const queueDiv = document.getElementById('djQueue');
+            // Znovu využijeme render funkci, ale přidáme nový div nakonec
+            const tempDiv = document.createElement('div');
+            renderTracks([song], tempDiv.id = 'temp', true);
+            queueDiv.innerHTML += tempDiv.innerHTML;
         });
 
         socket.on('song_deleted', (id) => {
@@ -286,28 +322,11 @@
             }
         });
 
-        function addToDJQueue(song) {
-            const queueDiv = document.getElementById('djQueue');
-            queueDiv.innerHTML += `
-                <div class="track" id="track-${song.id}">
-                    <img src="${song.image_url}" alt="cover">
-                    <div class="track-info">
-                        <strong>${song.name}</strong>
-                        <small>${song.artist}</small><br>
-                        <a href="${song.spotify_url}" target="_blank"><i class="fa-solid fa-play"></i> Přehrát</a>
-                    </div>
-                    <button class="btn-delete" onclick="deleteSong(${song.id})">Odehráno</button>
-                </div>
-            `;
-        }
-
         async function loadQueue() {
             const response = await fetch('/queue');
             const queue = await response.json();
-            queue.forEach(addToDJQueue);
+            renderTracks(queue, 'djQueue', true);
         }
-
-        loadQueue();
     </script>
 </body>
 </html>
