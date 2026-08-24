@@ -171,14 +171,12 @@
 
         .section-title { font-size: 14px; color: var(--text-sub); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 15px; display: block; }
 
-        /* OPTIMALIZACE PRO MOBILY */
         @media (max-width: 768px) {
             .container { flex-direction: column; padding: 12px; gap: 16px; }
             .panel { padding: 16px; }
             .search-box { flex-direction: column; }
             .search-box button { width: 100%; padding: 16px; font-size: 16px; }
             input { padding: 16px; font-size: 16px; }
-            
             .track { flex-direction: column; align-items: stretch; padding: 16px; }
             .track-content { margin-bottom: 12px; }
             .btn-add, .btn-delete { width: 100%; margin-left: 0; padding: 14px; font-size: 15px; }
@@ -200,7 +198,6 @@
                 <button onclick="searchSong()">Hledat</button>
             </div>
             
-            <!-- Dynamický kontejner pro výsledky -->
             <div id="resultsContainer">
                 <span class="section-title" id="resultsTitle">Populární v ČR</span>
                 <div id="trackList"></div>
@@ -221,7 +218,20 @@
     <script>
         const socket = io();
 
-        // Po načtení stránky načteme jak frontu, tak populární songy
+        // Bezpečnostní funkce pro prevenci XSS zobrazení
+        function escapeHTML(str) {
+            if (typeof str !== 'string') return '';
+            return str.replace(/[&<>'"]/g, 
+                tag => ({
+                    '&': '&amp;',
+                    '<': '&lt;',
+                    '>': '&gt;',
+                    "'": '&#39;',
+                    '"': '&quot;'
+                }[tag])
+            );
+        }
+
         window.onload = async () => {
             loadQueue();
             loadPopularSongs();
@@ -232,57 +242,75 @@
         }
 
         async function loadPopularSongs() {
-            const response = await fetch('/popular');
-            const tracks = await response.json();
-            document.getElementById('resultsTitle').innerText = 'Populární v ČR';
-            renderTracks(tracks, 'trackList', false);
+            try {
+                const response = await fetch('/popular');
+                const tracks = await response.json();
+                document.getElementById('resultsTitle').innerText = 'Populární v ČR';
+                renderTracks(tracks, 'trackList', false);
+            } catch (error) {
+                console.error('Chyba při načítání:', error);
+            }
         }
 
         async function searchSong() {
-            const query = document.getElementById('searchInput').value;
+            const query = document.getElementById('searchInput').value.trim();
             if (!query) {
-                loadPopularSongs(); // Pokud hledání vymaže, vrátíme populární
+                loadPopularSongs();
                 return;
             }
 
-            const response = await fetch(`/search?q=${query}`);
-            const tracks = await response.json();
-            document.getElementById('resultsTitle').innerText = 'Výsledky hledání';
-            renderTracks(tracks, 'trackList', false);
+            try {
+                const response = await fetch(`/search?q=${encodeURIComponent(query)}`);
+                const tracks = await response.json();
+                if (tracks.error) {
+                    alert(tracks.error);
+                    return;
+                }
+                document.getElementById('resultsTitle').innerText = 'Výsledky hledání';
+                renderTracks(tracks, 'trackList', false);
+            } catch (error) {
+                console.error('Chyba při hledání:', error);
+            }
         }
 
         function renderTracks(tracks, containerId, isQueue) {
             const container = document.getElementById(containerId);
             container.innerHTML = '';
             
+            if (!Array.isArray(tracks)) return;
+
             tracks.forEach(track => {
                 if (!track) return;
                 
-                // Přizpůsobení dat podle toho, jestli přišly ze Spotify API (hledání) nebo z databáze (fronta)
-                const name = track.name;
-                const artist = isQueue ? track.artist : track.artists[0].name;
+                const name = track.name || 'Neznámý song';
+                const artist = isQueue ? track.artist : (track.artists && track.artists[0] ? track.artists[0].name : 'Neznámý interpret');
                 const imageUrl = isQueue ? track.image_url : (track.album?.images[0]?.url || '');
                 const spotifyUrl = isQueue ? track.spotify_url : (track.external_urls?.spotify || '#');
                 const id = track.id;
 
-                const cleanName = name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
-                const cleanArtist = artist.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                // Bezpečné escapování textů pro vložení do HTML
+                const safeName = escapeHTML(name);
+                const safeArtist = escapeHTML(artist);
+                // Escapování pro volání funkce přes atribut onclick
+                const jsSafeName = name.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+                const jsSafeArtist = artist.replace(/'/g, "\\'").replace(/"/g, '&quot;');
                 
                 let buttonHtml = '';
                 if (isQueue) {
-                    buttonHtml = `<button class="btn-delete" onclick="deleteSong(${id})">Odehráno</button>`;
+                    // Tlačítko dostane navíc dataset ID, abychom zamezili XSS v onclicku u čísel
+                    buttonHtml = `<button class="btn-delete" onclick="deleteSong(${Number(id)})">Odehráno</button>`;
                 } else {
-                    buttonHtml = `<button class="btn-add" onclick="requestSong('${cleanName}', '${cleanArtist}', '${imageUrl}', '${spotifyUrl}')">Přidat k DJovi</button>`;
+                    buttonHtml = `<button class="btn-add" onclick="requestSong('${jsSafeName}', '${jsSafeArtist}', '${escapeHTML(imageUrl)}', '${escapeHTML(spotifyUrl)}')">Přidat k DJovi</button>`;
                 }
 
                 container.innerHTML += `
-                    <div class="track" id="${isQueue ? 'track-' + id : ''}">
+                    <div class="track" id="${isQueue ? 'track-' + Number(id) : ''}">
                         <div class="track-content">
-                            <img src="${imageUrl}" alt="cover">
+                            <img src="${escapeHTML(imageUrl)}" alt="cover">
                             <div class="track-info">
-                                <strong>${name}</strong>
-                                <small>${artist}</small><br>
-                                <a href="${spotifyUrl}" target="_blank"><i class="fa-solid ${isQueue ? 'fa-play' : 'fa-arrow-up-right-from-square'}"></i> ${isQueue ? 'Přehrát' : 'Spotify'}</a>
+                                <strong>${safeName}</strong>
+                                <small>${safeArtist}</small><br>
+                                <a href="${escapeHTML(spotifyUrl)}" target="_blank"><i class="fa-solid ${isQueue ? 'fa-play' : 'fa-arrow-up-right-from-square'}"></i> ${isQueue ? 'Přehrát' : 'Spotify'}</a>
                             </div>
                         </div>
                         ${buttonHtml}
@@ -294,9 +322,8 @@
         function requestSong(name, artist, image_url, spotify_url) {
             socket.emit('add_song', { name, artist, image_url, spotify_url });
             document.getElementById('searchInput').value = '';
-            loadPopularSongs(); // Vrátíme zpět na populární songy po přidání
+            loadPopularSongs();
             
-            // Okamžitá vizuální odezva na mobilu
             if (window.innerWidth <= 768) {
                 window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
             }
@@ -308,14 +335,14 @@
 
         socket.on('song_added', (song) => {
             const queueDiv = document.getElementById('djQueue');
-            // Znovu využijeme render funkci, ale přidáme nový div nakonec
             const tempDiv = document.createElement('div');
             renderTracks([song], tempDiv.id = 'temp', true);
             queueDiv.innerHTML += tempDiv.innerHTML;
         });
 
         socket.on('song_deleted', (id) => {
-            const trackElement = document.getElementById(`track-${id}`);
+            const safeId = Number(id);
+            const trackElement = document.getElementById(`track-${safeId}`);
             if (trackElement) {
                 trackElement.style.opacity = '0';
                 setTimeout(() => trackElement.remove(), 300);
@@ -323,9 +350,13 @@
         });
 
         async function loadQueue() {
-            const response = await fetch('/queue');
-            const queue = await response.json();
-            renderTracks(queue, 'djQueue', true);
+            try {
+                const response = await fetch('/queue');
+                const queue = await response.json();
+                renderTracks(queue, 'djQueue', true);
+            } catch (error) {
+                console.error('Nelze načíst frontu:', error);
+            }
         }
     </script>
 </body>
